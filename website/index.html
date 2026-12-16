@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>آپلود سفارش - کافِت</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Vazirmatn', 'Segoe UI', Tahoma, Arial, sans-serif; background:#f5f7fa; color:#222; direction: rtl; }
+.container { max-width: 640px; margin: 40px auto; padding: 24px; background:#fff; border-radius: 12px; box-shadow: 0 2px 12px rgba(0,0,0,0.08); }
+h1 { text-align: center; color:#1f2937; margin-bottom: 24px; font-size: 24px; }
+label { display: block; margin: 14px 0 6px; font-weight: 600; color:#374151; }
+input, select { width: 100%; padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 15px; font-family: inherit; }
+.file-input { padding: 8px; background:#f9fafb; }
+.file-list { margin-top: 8px; font-size: 13px; color:#6b7280; max-height: 120px; overflow-y: auto; border: 1px dashed #d1d5db; border-radius: 6px; padding: 8px; }
+.file-item { padding: 4px 6px; border-bottom: 1px solid #e5e7eb; display: flex; justify-content: space-between; align-items: center; }
+.file-item:last-child { border-bottom: none; }
+.btn { width: 100%; padding: 12px; border: none; border-radius: 8px; background:#2563EB; color:#fff; font-size: 16px; font-weight: 700; cursor: pointer; font-family: inherit; margin-top: 20px; }
+.btn:disabled { opacity: 0.6; cursor: not-allowed; }
+.btn:hover:not(:disabled) { background:#1d4ed8; }
+.progress { width: 100%; height: 8px; background:#e5e7eb; border-radius: 4px; margin: 10px 0; display: none; }
+.progress-bar { height: 100%; background:#2563EB; width: 0%; border-radius: 4px; transition: width 0.2s; }
+.toast { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); padding: 12px 20px; border-radius: 8px; color:#fff; font-weight: 600; display: none; z-index: 1000; box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
+.toast.success { background:#16A34A; }
+.toast.error { background:#DC2626; }
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.small { font-size: 13px; color:#6b7280; margin-top: 4px; }
+.hint { margin-top: 24px; padding: 14px; background:#f3f4f6; border-radius: 8px; font-size: 13px; color:#4b5563; line-height: 1.6; }
+@media (max-width: 640px){ .container { margin: 16px; padding: 16px; } .grid-2 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<div class="container">
+<h1>آپلود اسناد مشتری</h1>
+
+<form id="uploadForm">
+<label>نام و نام خانوادہ مشتری</label>
+<input type="text" id="customerName" placeholder="مثل: احمد محمدی" required>
+
+<label>تلفن مشتری</label>
+<input type="tel" id="customerPhone" placeholder="مثل: 09123456789" required>
+
+<label>انتخاب فایل‌ها (حداکثر ۵ فایل، هر فایل حداکثر ۵۰ مگابایت)</label>
+<input type="file" id="fileInput" multiple accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" class="file-input" required>
+<div id="fileList" class="file-list"></div>
+
+<div id="progress" class="progress"><div class="progress-bar" id="progressBar"></div></div>
+
+<button type="submit" class="btn" id="submitBtn">آپلود و ثبت سفارش</button>
+</form>
+
+<div id="toast" class="toast"></div>
+
+<div class="hint">
+<strong>نکات:</strong><br>
+• فایل‌های مجاز: PDF، JPG، PNG، DOC، DOCX<br>
+• حداکثر حجم هر فایل: ۵۰ مگابایت<br>
+• پس از آپلود، فایل‌ها به صورت خودکار برای شما دانلود می‌گردند.
+</div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SUPABASE_URL = '{{SUPABASE_URL}}';
+const SUPABASE_ANON_KEY = '{{SUPABASE_ANON_KEY}}';
+const supabase = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+const form = document.getElementById('uploadForm');
+const fileInput = document.getElementById('fileInput');
+const fileList = document.getElementById('fileList');
+const progress = document.getElementById('progress');
+const progressBar = document.getElementById('progressBar');
+const submitBtn = document.getElementById('submitBtn');
+const toast = document.getElementById('toast');
+
+let selectedFiles = [];
+
+fileInput.addEventListener('change', (e) => {
+  selectedFiles = Array.from(e.target.files || []);
+  renderFileList();
+});
+
+function renderFileList() {
+  fileList.innerHTML = '';
+  if (selectedFiles.length === 0) return;
+  selectedFiles.forEach((f, i) => {
+    const div = document.createElement('div');
+    div.className = 'file-item';
+    div.innerHTML = `<span>${f.name} <span class="small">(${formatSize(f.size)})</span></span>`;
+    fileList.appendChild(div);
+  });
+}
+
+function formatSize(bytes) {
+  if (!bytes) return '0 B';
+  const k = 1024;
+  const sizes = ['B','KB','MB','GB'];
+  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+}
+
+function showToast(msg, type = 'success') {
+  toast.textContent = msg;
+  toast.className = 'toast ' + type;
+  toast.style.display = 'block';
+  setTimeout(() => { toast.style.display = 'none'; }, 5000);
+}
+
+function validate() {
+  const name = document.getElementById('customerName').value.trim();
+  const phone = document.getElementById('customerPhone').value.trim();
+  if (!name || !phone) { showToast('لطفاً نام و تلفن مشتری را وارد کنید', 'error'); return false; }
+  if (selectedFiles.length === 0) { showToast('لطفاً حداقل یک فایل انتخاب کنید', 'error'); return false; }
+  for (const f of selectedFiles) {
+    if (f.size > 50 * 1024 * 1024) { showToast('حجم فایل ' + f.name + ' بیش از ۵۰ مگابایت است', 'error'); return false; }
+    const ext = f.name.split('.').pop().toLowerCase();
+    if (!['pdf','jpg','jpeg','png','doc','docx'].includes(ext)) { showToast('فرمت فایل ' + f.name + ' مجاز نیست', 'error'); return false; }
+  }
+  return true;
+}
+
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!validate()) return;
+
+  const name = document.getElementById('customerName').value.trim();
+  const phone = document.getElementById('customerPhone').value.trim();
+  submitBtn.disabled = true;
+  submitBtn.textContent = 'در حال آپلود…';
+  progress.style.display = 'block';
+  progressBar.style.width = '0%';
+
+  try {
+    // 1. Create customer
+    const { data: customer, error: customerError } = await supabase.functions.invoke('create-customer', {
+      body: { full_name: name, phone: phone }
+    });
+    if (customerError) throw customerError;
+
+    // 2. Upload files and collect order_files
+    const bucket = 'cafenet-documents';
+    const orderId = crypto.randomUUID();
+    const orderFiles = [];
+    let totalSize = 0;
+
+    for (let i = 0; i < selectedFiles.length; i++) {
+      const file = selectedFiles[i];
+      const storagePath = `${customer.id}/${orderId}/${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+      const { error: uploadError } = await supabase.storage.from(bucket).upload(storagePath, file, {
+        cacheControl: '3600',
+        upsert: false
+      });
+      if (uploadError) throw uploadError;
+
+      totalSize += file.size;
+      orderFiles.push({
+        order_id: orderId,
+        storage_path: storagePath,
+        original_name: file.name,
+        mime_type: file.type || 'application/octet-stream',
+        size_bytes: file.size
+      });
+
+      progressBar.style.width = Math.round(((i + 1) / selectedFiles.length) * 100) + '%';
+    }
+
+    // 3. Create order + order_files atomically via Edge Function
+    const { data: orderResult, error: orderError } = await supabase.functions.invoke('create-order', {
+      body: {
+        customer_id: customer.id,
+        order_id: orderId,
+        total_files: orderFiles.length,
+        total_size: totalSize,
+        files: orderFiles
+      }
+    });
+    if (orderError) throw orderError;
+
+    progressBar.style.width = '100%';
+    showToast('سفارش با موفقیت ثبت شد و در حال دانلود است', 'success');
+    form.reset();
+    selectedFiles = [];
+    renderFileList();
+  } catch (err) {
+    console.error(err);
+    showToast('خطا: ' + (err.message || err), 'error');
+  } finally {
+    submitBtn.disabled = false;
+    submitBtn.textContent = 'آپلود و ثبت سفارش';
+    progress.style.display = 'none';
+    progressBar.style.width = '0%';
+  }
+});
+</script>
+
+</body>
+</html>
